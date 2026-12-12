@@ -76,7 +76,7 @@ Cloudflare は `CF-Connecting-IP` を使うよう勧めていますが、Mastodo
 
 ## DB のバックアップ置き場
 
-DB（koba-lab/ikatodon-db）の毎日のダンプを置く R2 のバケット `ikatodon-db-backup` も、ここの
+DB（koba-lab/ikatodon-db）のダンプを置く R2 のバケット `ikatodon-db-backup` も、ここの
 Terraform（`cloudflare/backup.tf`）で作っています。Cloudflare のリソースをまとめて 1 か所で管理する
 ためです。ダンプの取り方は koba-lab/mastodon の `ikatodon/docs/backup.md` にあります。
 

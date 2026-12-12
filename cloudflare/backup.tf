@@ -1,4 +1,4 @@
-# DB の毎日のバックアップの置き場
+# DB のバックアップの置き場
 
 resource "cloudflare_r2_bucket" "db_backup" {
   account_id = var.cloudflare_account_id
