@@ -22,6 +22,8 @@ Permission policies → Add policy）。
 - **ポリシー 1（アカウント単位）**: 対象は Entire Account（またはこのアカウント）
   - Cloudflare One Connector: cloudflared（検索語 `cloudflared`）。見つからなければ
     Cloudflare One Connectors、それも無ければ Argo Tunnel (Legacy)
+  - Workers R2 Storage（検索語 `R2`。DB のバックアップ置き場のバケットとライフサイクル。
+    既存の apply 用・plan 用のトークンにこの権限が無い場合は、トークンの編集画面で足す）
 - **ポリシー 2（ゾーン単位）**: 対象は `queloud.net` だけ
   - Zone（ゾーン情報。apply 用でも読み取りでよい）
   - DNS（本体の CNAME）
@@ -35,12 +37,12 @@ Permission policies → Add policy）。
 | plan 用  | 上の項目をすべて Read                  | リポジトリ Secret `CLOUDFLARE_API_TOKEN_READ`             |
 
 ほかに、トンネルのイメージを作るワークフロー（Tunnel image）用のトークンを 1 つ作ります。トンネルの
-トークンの取得には Edit 権限が要るため、権限はポリシー 1 だけにして、ゾーンの権限は付けません。
+トークンの取得には Edit 権限が要るため、権限はポリシー 1 の cloudflared だけにして、R2 とゾーンの権限は付けません。
 Secret の名前は apply 用と同じ `CLOUDFLARE_API_TOKEN` ですが、Environment ごとに別の値になります。
 
 | 用途            | 権限                                              | 登録先                                                     |
 | --------------- | ------------------------------------------------- | ---------------------------------------------------------- |
-| Tunnel image 用 | ポリシー 1 の項目を Edit（ポリシー 2 は作らない） | Environment `image-build` の Secret `CLOUDFLARE_API_TOKEN` |
+| Tunnel image 用 | ポリシー 1 の cloudflared だけを Edit（R2 とポリシー 2 は付けない） | Environment `image-build` の Secret `CLOUDFLARE_API_TOKEN` |
 
 権限の名前は Cloudflare 公式ドキュメント（API の権限名）に合わせています。管理画面の表示名は
 変わることがあるので、見つからないときは括弧内の検索語で探してください。plan / apply で権限不足の
@@ -169,6 +171,18 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://ika.queloud.net/api/v1/
 ```
 
 あわせて下の「クライアント IP の確認」を行います。
+
+## DB のバックアップ置き場
+
+バケット `ikatodon-db-backup` は apply で作られます。書き込みに使うトークンは管理画面で作ります。
+
+1. Cloudflare の管理画面の R2 → API Tokens の Manage → Create Account API token
+   - 権限: Object Read & Write
+   - 対象: Apply to specific buckets only → `ikatodon-db-backup`
+2. 表示された Access Key ID / Secret Access Key を、koba-lab/mastodon の Environment `production` の
+   Secret `BACKUP_R2_ACCESS_KEY_ID` / `BACKUP_R2_SECRET_ACCESS_KEY` に登録する
+
+ほかの設定（age の公開鍵など）は koba-lab/mastodon の `ikatodon/docs/backup.md` にあります。
 
 ## クライアント IP の確認
 
