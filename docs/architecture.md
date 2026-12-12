@@ -74,6 +74,18 @@ Cloudflare は `CF-Connecting-IP` を使うよう勧めていますが、Mastodo
 - このゾーンでは SOA を変更できない（API が `Custom SOA records are not available to this account or zone`
   を返す）
 
+## DB のバックアップ置き場
+
+DB（koba-lab/ikatodon-db）の毎日のダンプを置く R2 のバケット `ikatodon-db-backup` も、ここの
+Terraform（`cloudflare/backup.tf`）で作っています。Cloudflare のリソースをまとめて 1 か所で管理する
+ためです。ダンプの取り方は koba-lab/mastodon の `ikatodon/docs/backup.md` にあります。
+
+- ダンプとその `.ok` は 30 日で消える（ライフサイクルルール）
+- 書き込みに使う API トークンは Terraform では作らない。Terraform のトークンにトークンを作る権限を
+  持たせたくないのと、作ったトークンの値を GitHub の secrets へ運ぶ手段が要るため。管理画面で
+  このバケットだけの Object Read & Write のトークンを作り、koba-lab/mastodon の Environment
+  `backup` に登録する
+
 ## Web サーバー側の状態
 
 このリポジトリの外で設定しているものです。サーバーを足したり作り直したりするときは合わせます。
