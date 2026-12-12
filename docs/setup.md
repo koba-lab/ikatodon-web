@@ -179,10 +179,10 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://ika.queloud.net/api/v1/
 1. Cloudflare の管理画面の R2 → API Tokens の Manage → Create Account API token
    - 権限: Object Read & Write
    - 対象: Apply to specific buckets only → `ikatodon-db-backup`
-2. 表示された Access Key ID / Secret Access Key を、koba-lab/mastodon の Environment `backup` の
+2. 表示された Access Key ID / Secret Access Key を、koba-lab/mastodon の Environment `production` の
    Secret `BACKUP_R2_ACCESS_KEY_ID` / `BACKUP_R2_SECRET_ACCESS_KEY` に登録する
 
-ほかの設定（DB サーバー側、ほかの Secret）は koba-lab/mastodon の `ikatodon/docs/backup.md` にあります。
+ほかの設定（age の公開鍵など）は koba-lab/mastodon の `ikatodon/docs/backup.md` にあります。
 
 ## クライアント IP の確認
 
