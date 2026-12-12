@@ -23,8 +23,7 @@ Permission policies → Add policy）。
   - Cloudflare One Connector: cloudflared（検索語 `cloudflared`）。見つからなければ
     Cloudflare One Connectors、それも無ければ Argo Tunnel (Legacy)
   - Workers R2 Storage（検索語 `R2`。DB のバックアップ置き場のバケットとライフサイクル。
-    2026-12 に追加したので、それより前に作った apply 用・plan 用のトークンには、トークンの
-    編集画面でこの権限を足す）
+    既存の apply 用・plan 用のトークンにこの権限が無い場合は、トークンの編集画面で足す）
 - **ポリシー 2（ゾーン単位）**: 対象は `queloud.net` だけ
   - Zone（ゾーン情報。apply 用でも読み取りでよい）
   - DNS（本体の CNAME）
@@ -172,6 +171,18 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://ika.queloud.net/api/v1/
 ```
 
 あわせて下の「クライアント IP の確認」を行います。
+
+## DB のバックアップ置き場
+
+バケット `ikatodon-db-backup` は apply で作られます。書き込みに使うトークンは管理画面で作ります。
+
+1. Cloudflare の管理画面の R2 → API Tokens の Manage → Create Account API token
+   - 権限: Object Read & Write
+   - 対象: Apply to specific buckets only → `ikatodon-db-backup`
+2. 表示された Access Key ID / Secret Access Key を、koba-lab/mastodon の Environment `backup` の
+   Secret `BACKUP_R2_ACCESS_KEY_ID` / `BACKUP_R2_SECRET_ACCESS_KEY` に登録する
+
+ほかの設定（DB サーバー側、ほかの Secret）は koba-lab/mastodon の `ikatodon/docs/backup.md` にあります。
 
 ## クライアント IP の確認
 

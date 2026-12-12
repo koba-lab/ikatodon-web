@@ -81,10 +81,9 @@ Terraform（`cloudflare/backup.tf`）で作っています。Cloudflare のリ�
 ためです。ダンプの取り方は koba-lab/mastodon の `ikatodon/docs/backup.md` にあります。
 
 - ダンプとその `.ok` は 30 日で消える（ライフサイクルルール）
-- 書き込みに使う API トークンは Terraform では作らない。Terraform のトークンにトークンを作る権限を
-  持たせたくないのと、作ったトークンの値を GitHub の secrets へ運ぶ手段が要るため。管理画面で
-  このバケットだけの Object Read & Write のトークンを作り、koba-lab/mastodon の Environment
-  `backup` に登録する
+- 書き込みに使う API トークンは Terraform では作らず、管理画面で作る（[setup.md](setup.md) の
+  「DB のバックアップ置き場」）。Terraform のトークンにトークンを作る権限を持たせたくないのと、
+  作ったトークンの値を GitHub の secrets へ運ぶ手段が要るため
 
 ## Web サーバー側の状態
 
