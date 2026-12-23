@@ -102,7 +102,7 @@ Terraform（`cloudflare/backup.tf`）で作っています。Cloudflare のリ�
   `disposable` が true でも、`public_domain`（Gmail などの公開メール）か `relay_domain`（Apple の
   「メールを非公開」などの転送サービス）が true なら停止しない
 - 停止したアカウントのデータは 30 日後に Mastodon が削除する。それまでは管理画面で解除できる。
-  本人には Mastodon から停止の通知メールが届く
+  本人への通知メールは送らない
 - UserCheck か Mastodon がエラーを返したときは 503 を返す。Mastodon の Sidekiq が時間をおいて再送する
 - ログに残すのはアカウント ID と結果だけ。登録者が自由に決められる文字列（メールアドレス、
   ドメイン、ユーザー名）は残さない

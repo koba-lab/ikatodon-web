@@ -35,7 +35,7 @@ async function suspend(id, token) {
   const response = await fetch(`https://ika.queloud.net/api/v1/admin/accounts/${id}/action`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ type: 'suspend' }),
+    body: JSON.stringify({ type: 'suspend', send_email_notification: false }),
     signal: AbortSignal.timeout(5000),
   });
   // 404 は既に消えたアカウント
