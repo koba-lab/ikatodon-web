@@ -25,9 +25,10 @@ async function isDisposable(domain, apiKey) {
   if (response.status === 400) return false;
   if (!response.ok) throw new Error(`UserCheck ${response.status}`);
 
-  const { disposable } = await response.json();
+  const { disposable, public_domain, relay_domain } = await response.json();
   if (typeof disposable !== 'boolean') throw new Error('UserCheck unexpected response');
-  return disposable;
+  // Gmail などの公開メールと、Apple の「メールを非公開」などの転送サービスは停止の対象にしない
+  return disposable && !public_domain && !relay_domain;
 }
 
 async function suspend(id, token) {
