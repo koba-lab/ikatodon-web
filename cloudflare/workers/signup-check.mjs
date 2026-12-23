@@ -1,33 +1,6 @@
 // イカトドンのWebhook（account.approved。メール確認が済んだ新規登録）を受け取り、使い捨てメールのドメインならアカウントを停止する。
 // メールアドレス、ドメイン、ユーザー名はログに出さない。
 
-// 使い捨てではないと分かっているので、外部に問い合わせないドメイン
-const KNOWN_DOMAINS = new Set([
-  'gmail.com',
-  'googlemail.com',
-  'icloud.com',
-  'me.com',
-  'mac.com',
-  'privaterelay.appleid.com',
-  'outlook.com',
-  'outlook.jp',
-  'hotmail.com',
-  'hotmail.co.jp',
-  'live.com',
-  'live.jp',
-  'msn.com',
-  'yahoo.com',
-  'yahoo.co.jp',
-  'ymail.ne.jp',
-  'docomo.ne.jp',
-  'ezweb.ne.jp',
-  'au.com',
-  'softbank.ne.jp',
-  'i.softbank.jp',
-  'ymobile.ne.jp',
-  'rakumail.jp',
-]);
-
 async function verifySignature(secret, header, body) {
   const hex = /^sha256=([0-9a-f]{64})$/.exec(header ?? '')?.[1];
   if (!hex) return false;
@@ -84,7 +57,6 @@ export default {
     if (!/^\d+$/.test(id)) return new Response(null, { status: 400 });
 
     const domain = email.slice(email.lastIndexOf('@') + 1).toLowerCase();
-    if (KNOWN_DOMAINS.has(domain)) return new Response(null, { status: 204 });
 
     try {
       const disposable = await isDisposable(domain, env.USERCHECK_API_KEY);

@@ -98,7 +98,7 @@ Terraform（`cloudflare/backup.tf`）で作っています。Cloudflare のリ�
 - 判定するのはメール確認が済んだ登録だけ。`account.approved` は、開放登録と招待ではメール確認の
   完了時に、承認が必要な登録では確認と承認の両方が済んだときに 1 回だけ飛ぶ
 - Webhook の署名（`X-Hub-Signature`）が合わないリクエストは 403 で捨てる
-- Gmail など主要なメールは [UserCheck](https://www.usercheck.com/) に問い合わせない
+- 使い捨てかどうかは [UserCheck](https://www.usercheck.com/) の判定だけで決め、ドメインの一覧は持たない
 - 停止したアカウントのデータは 30 日後に Mastodon が削除する。それまでは管理画面で解除できる。
   本人には Mastodon から停止の通知メールが届く
 - UserCheck か Mastodon がエラーを返したときは 503 を返す。Mastodon の Sidekiq が時間をおいて再送する
