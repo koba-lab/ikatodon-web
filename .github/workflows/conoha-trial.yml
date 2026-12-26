@@ -79,7 +79,7 @@ jobs:
           login() {
             local body
             body=$(jq -n '{auth: {tenantId: env.OS_TENANT_ID, passwordCredentials: {username: env.OS_USERNAME, password: env.OS_PASSWORD}}}')
-            curl -fsS -m 30 -H 'Content-Type: application/json' -d "$body" "${OS_AUTH_URL%/}/tokens" > "$RUNNER_TEMP/token.json"
+            curl -fsS --connect-timeout 10 -m 60 --retry 5 --retry-delay 5 --retry-all-errors -H 'Content-Type: application/json' -d "$body" "${OS_AUTH_URL%/}/tokens" > "$RUNNER_TEMP/token.json"
             TOKEN=$(jq -er '.access.token.id' "$RUNNER_TEMP/token.json")
             echo "::add-mask::$TOKEN"
           }
@@ -89,9 +89,13 @@ jobs:
           }
 
           api() {
-            curl -fsS -m 60 -H "X-Auth-Token: $TOKEN" -H 'Accept: application/json' "$@"
+            if ! curl -fsS --connect-timeout 10 -m 60 --retry 5 --retry-delay 5 --retry-all-errors -H "X-Auth-Token: $TOKEN" -H 'Accept: application/json' "$@"; then
+              echo "::error::API の呼び出しに失敗: ${*: -1}" | mask >&2
+              return 1
+            fi
           }
 
+          # ネットワークとサブネットには ConoHa の共有のものも混ざるので、自分のものだけにする。
           # 種類、ID、名前、状態のタブ区切りの一覧。どれか 1 つでも取れなければ失敗する。
           inventory() {
             local compute network volume
@@ -102,8 +106,8 @@ jobs:
             api "$compute/servers/detail" | jq -r '.servers[] | ["server", .id, (.metadata.instance_name_tag // .name), .status] | @tsv'
             api "$compute/os-keypairs" | jq -r '.keypairs[].keypair | ["keypair", .name, .name, "-"] | @tsv'
             api "$volume/volumes/detail" | jq -r '.volumes[] | ["volume", .id, (.name // .display_name // "-"), "-"] | @tsv'
-            api "$network/networks" | jq -r '.networks[] | ["network", .id, .name, "-"] | @tsv'
-            api "$network/subnets" | jq -r '.subnets[] | ["subnet", .id, .name, "-"] | @tsv'
+            api "$network/networks" | jq -r '.networks[] | select((.tenant_id // env.OS_TENANT_ID) == env.OS_TENANT_ID) | ["network", .id, .name, "-"] | @tsv'
+            api "$network/subnets" | jq -r '.subnets[] | select((.tenant_id // env.OS_TENANT_ID) == env.OS_TENANT_ID) | ["subnet", .id, .name, "-"] | @tsv'
             api "$network/ports" | jq -r '.ports[] | ["port", .id, .name, "-"] | @tsv'
             api "$network/security-groups" | jq -r '.security_groups[] | ["security-group", .id, .name, "-"] | @tsv'
           }

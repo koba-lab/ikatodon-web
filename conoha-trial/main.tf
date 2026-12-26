@@ -11,7 +11,9 @@ terraform {
 }
 
 # 接続先と認証情報は環境変数 OS_* で渡す。
-provider "openstack" {}
+provider "openstack" {
+  max_retries = 5
+}
 
 locals {
   name       = "ikatodon-trial"
