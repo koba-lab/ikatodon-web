@@ -1,0 +1,16 @@
+#cloud-config
+# Docker は Debian のパッケージを使い、OS と同じ自動更新に乗せる。自動では再起動しない。
+write_files:
+  - path: /etc/docker/daemon.json
+    content: |
+      {"live-restore": true}
+  - path: /etc/apt/apt.conf.d/52trial
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      Unattended-Upgrade::Automatic-Reboot "false";
+package_update: true
+packages:
+  - docker.io
+  - docker-compose
+  - unattended-upgrades

@@ -1,0 +1,287 @@
+name: ConoHa trial
+
+# ConoHa VPS Ver.2.0 に Terraform でサーバーを 1 台作り、確かめて、同じ実行の中で消す。
+# ブランチ trial/conoha だけに置き、main には入れない。
+#
+# ログは公開される。IP アドレスは mask 関数で伏せ、Terraform の出力もそこを通す。
+# 認証情報は本番のサーバーも操作できるため、作る・消す対象は名前が ikatodon-trial のものだけにする。
+
+on:
+  push:
+    branches:
+      - trial/conoha
+
+concurrency:
+  group: conoha-trial
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: conoha-trial
+
+env:
+  NAME: ikatodon-trial
+  TF_IN_AUTOMATION: 'true'
+  TF_INPUT: 'false'
+
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    environment: conoha-trial
+    timeout-minutes: 60
+    env:
+      OS_AUTH_URL: ${{ secrets.CONOHA_AUTH_URL }}
+      OS_TENANT_ID: ${{ secrets.CONOHA_TENANT_ID }}
+      OS_USERNAME: ${{ secrets.CONOHA_USERNAME }}
+      OS_PASSWORD: ${{ secrets.CONOHA_PASSWORD }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: '1.16.7'
+          terraform_wrapper: false
+
+      - name: 共通の関数
+        run: |
+          cat > "$RUNNER_TEMP/lib.sh" <<'EOF'
+          set -euo pipefail
+
+          mask() {
+            sed -uE -e 's/([0-9]{1,3}\.){3}[0-9]{1,3}/<IPv4>/g' \
+              -e 's/([0-9a-fA-F]{1,4}:){3,}[0-9a-fA-F:]*/<v6-or-mac>/g'
+          }
+
+          login() {
+            local body
+            body=$(jq -n '{auth: {tenantId: env.OS_TENANT_ID, passwordCredentials: {username: env.OS_USERNAME, password: env.OS_PASSWORD}}}')
+            curl -fsS -m 30 -H 'Content-Type: application/json' -d "$body" "${OS_AUTH_URL%/}/tokens" > "$RUNNER_TEMP/token.json"
+            TOKEN=$(jq -er '.access.token.id' "$RUNNER_TEMP/token.json")
+            echo "::add-mask::$TOKEN"
+          }
+
+          endpoint() {
+            jq -er --arg t "$1" 'first(.access.serviceCatalog[] | select(.type == $t) | .endpoints[0].publicURL) | rtrimstr("/")' "$RUNNER_TEMP/token.json"
+          }
+
+          api() {
+            curl -fsS -m 60 -H "X-Auth-Token: $TOKEN" -H 'Accept: application/json' "$@"
+          }
+
+          # 種類、ID、名前、状態のタブ区切りの一覧。どれか 1 つでも取れなければ失敗する。
+          inventory() {
+            local compute network volume
+            compute=$(endpoint compute)
+            network=$(endpoint network)
+            network="${network%/v2.0}/v2.0"
+            volume=$(endpoint volumev2 || endpoint volume)
+            api "$compute/servers/detail" | jq -r '.servers[] | ["server", .id, (.metadata.instance_name_tag // .name), .status] | @tsv'
+            api "$compute/os-keypairs" | jq -r '.keypairs[].keypair | ["keypair", .name, .name, "-"] | @tsv'
+            api "$volume/volumes/detail" | jq -r '.volumes[] | ["volume", .id, (.name // .display_name // "-"), "-"] | @tsv'
+            api "$network/networks" | jq -r '.networks[] | ["network", .id, .name, "-"] | @tsv'
+            api "$network/subnets" | jq -r '.subnets[] | ["subnet", .id, .name, "-"] | @tsv'
+            api "$network/ports" | jq -r '.ports[] | ["port", .id, .name, "-"] | @tsv'
+            api "$network/security-groups" | jq -r '.security_groups[] | ["security-group", .id, .name, "-"] | @tsv'
+          }
+
+          tf() {
+            terraform "$@" -no-color 2>&1 | mask
+          }
+
+          remote() {
+            ssh -i "$RUNNER_TEMP/key" -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
+              -o ConnectTimeout=10 -o LogLevel=ERROR "root@$(cat "$RUNNER_TEMP/ip")" "$@" 2>&1 | mask
+          }
+
+          wait_ssh() {
+            for _ in $(seq 40); do
+              if remote true > /dev/null; then return 0; fi
+              sleep 10
+            done
+            echo '::error::SSH でつながりません'
+            return 1
+          }
+
+          result() {
+            echo "| $1 | $2 |" | mask | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          EOF
+          echo '| 確かめたこと | 結果 |' >> "$GITHUB_STEP_SUMMARY"
+          echo '| --- | --- |' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 今あるものを記録し、イメージとプランを選ぶ
+        id: before
+        timeout-minutes: 5
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          login
+          inventory | sort > "$RUNNER_TEMP/before.tsv"
+          echo '今ある数:'
+          cut -f1 "$RUNNER_TEMP/before.tsv" | uniq -c
+          if cut -f3 "$RUNNER_TEMP/before.tsv" | grep -qx "$NAME"; then
+            echo "::error::$NAME という名前のものが既にあるので始めません"
+            exit 1
+          fi
+
+          compute=$(endpoint compute)
+          region=$(jq -er 'first(.access.serviceCatalog[] | select(.type == "compute") | .endpoints[0].region)' "$RUNNER_TEMP/token.json")
+          api "$compute/images/detail" | jq '[.images[] | select(.name | test("^vmi-debian-13")) | {id, name, minDisk, minRam}]' > "$RUNNER_TEMP/images.json"
+          api "$compute/flavors/detail" | jq '[.flavors[] | select(.ram == 512 and (.name | startswith("g-"))) | {id, name, disk}]' > "$RUNNER_TEMP/flavors.json"
+          echo '候補のイメージとプラン:'
+          jq -c '.[] | del(.id)' "$RUNNER_TEMP/images.json" "$RUNNER_TEMP/flavors.json"
+
+          flavor=$(jq -ce 'max_by(.disk)' "$RUNNER_TEMP/flavors.json")
+          image=$(jq -ce --argjson disk "$(jq .disk <<< "$flavor")" \
+            '[.[] | select(.minDisk <= $disk and .minRam <= 512)] | sort_by(.name | contains("\($disk)gb") | not) | first // empty' "$RUNNER_TEMP/images.json")
+          result 'Ver.2.0 の API へのログイン' 'OK'
+          result '使うプラン / イメージ' "$(jq -r .name <<< "$flavor") / $(jq -r .name <<< "$image")"
+
+          ssh-keygen -q -t ed25519 -N '' -f "$RUNNER_TEMP/key"
+          {
+            echo "OS_REGION_NAME=$region"
+            echo "TF_VAR_flavor_id=$(jq -r .id <<< "$flavor")"
+            echo "TF_VAR_image_id=$(jq -r .id <<< "$image")"
+            echo "TF_VAR_public_key=$(cat "$RUNNER_TEMP/key.pub")"
+          } >> "$GITHUB_ENV"
+
+      - name: プライベート IP を指定してポートを作り、作り直しても同じ IP になるか
+        id: port
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          tf init
+          if ! tf apply -auto-approve -var server=false; then
+            result 'プライベート IP の指定' 'できない（ログを参照）'
+            exit 1
+          fi
+          first=$(terraform output -raw port_ip)
+          tf apply -auto-approve -var server=false -replace=openstack_networking_port_v2.trial
+          second=$(terraform output -raw port_ip)
+          if [ "$first" = 10.254.254.10 ] && [ "$second" = 10.254.254.10 ]; then
+            result 'プライベート IP の指定と、作り直しての引き継ぎ' 'OK'
+          else
+            result 'プライベート IP の指定と、作り直しての引き継ぎ' 'NG（指定と違う IP になった）'
+            exit 1
+          fi
+
+      - name: サーバーを作る
+        id: server
+        timeout-minutes: 15
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          targets=()
+          if [ "${{ steps.port.outcome }}" != success ]; then
+            targets=(-target=openstack_compute_instance_v2.trial)
+          fi
+          tf apply -auto-approve "${targets[@]}"
+          terraform output -raw server_ip > "$RUNNER_TEMP/ip"
+          grep -qE '^[0-9.]+$' "$RUNNER_TEMP/ip"
+          echo "::add-mask::$(cat "$RUNNER_TEMP/ip")"
+          result 'Terraform でサーバー・鍵・接続許可を作成' 'OK'
+          wait_ssh
+
+      - name: 初期設定（cloud-init）と自動更新
+        timeout-minutes: 15
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          remote 'cloud-init status --wait --long || true; . /etc/os-release; echo "$PRETTY_NAME"; docker version --format "{{.Server.Version}}"; docker-compose version; free -m; df -h /'
+          remote 'docker info --format "{{.LiveRestoreEnabled}}"' | grep -qx true
+          result '初期設定で Docker と live-restore が入る' 'OK'
+          remote 'systemctl is-enabled apt-daily-upgrade.timer && unattended-upgrade --dry-run --debug 2>&1 | grep -iE "allowed origins|no packages|packages that will be upgraded" && apt-config dump | grep -i Automatic-Reboot'
+          remote 'apt-cache policy docker.io'
+          result 'セキュリティ更新の自動適用' 'OK（自動再起動なし）'
+          result 'メモリ（MB: 全体 / 空き）' "$(remote "free -m | awk '/^Mem/ {print \$2 \" / \" \$7}'")"
+
+      - name: Docker の更新中も Redis が動き続けるか
+        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
+        timeout-minutes: 10
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          remote 'docker run -d --name redis --restart always -p 6379:6379 redis:7.4-alpine > /dev/null && sleep 3 && docker exec redis redis-cli set k v'
+          before=$(remote 'docker inspect -f "{{.State.StartedAt}} {{.State.Pid}}" redis')
+          remote 'DEBIAN_FRONTEND=noninteractive apt-get install -y --reinstall docker.io > /dev/null && systemctl restart docker && sleep 5'
+          after=$(remote 'docker inspect -f "{{.State.StartedAt}} {{.State.Pid}}" redis')
+          remote 'docker exec redis redis-cli get k' | grep -qx v
+          if [ "$before" = "$after" ]; then
+            result 'Docker を入れ直しても Redis が止まらない' 'OK'
+          else
+            result 'Docker を入れ直しても Redis が止まらない' 'NG（Redis が再起動した）'
+          fi
+
+      - name: 外から SSH 以外につながらないか
+        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
+        timeout-minutes: 3
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          remote 'ss -ltn | grep -q ":6379 "'
+          if timeout 10 bash -c "exec 3<>/dev/tcp/$(cat "$RUNNER_TEMP/ip")/6379" 2> /dev/null; then
+            result '接続許可で 6379 を外から遮断' 'NG（つながった）'
+          else
+            result '接続許可で 6379 を外から遮断' 'OK'
+          fi
+
+      - name: プライベート網をサーバーにつなぐ
+        if: ${{ !cancelled() && steps.server.outcome == 'success' && steps.port.outcome == 'success' }}
+        timeout-minutes: 15
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          tf apply -auto-approve -var power_state=shutoff
+          tf apply -auto-approve -var power_state=shutoff -var attach=true
+          tf apply -auto-approve -var attach=true
+          wait_ssh
+          mac=$(terraform output -raw port_mac)
+          if [ "$(remote "ip -br link | grep -ci '$mac'")" = 1 ]; then
+            result 'プライベート網の接続（停止 → 接続 → 起動）' 'OK'
+          else
+            result 'プライベート網の接続（停止 → 接続 → 起動）' 'NG（NIC が見えない）'
+          fi
+          remote 'ls /etc/netplan /etc/network/interfaces.d; systemctl is-active networking systemd-networkd NetworkManager; ip -br addr; docker ps --format "{{.Names}} {{.Status}}"' || true
+
+      - name: 消して、残っていないことを確かめる
+        if: ${{ always() && steps.before.outcome == 'success' }}
+        timeout-minutes: 20
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          for _ in 1 2 3; do
+            if tf destroy -auto-approve; then break; fi
+            sleep 20
+          done
+
+          login
+          sleep 15
+          inventory | sort > "$RUNNER_TEMP/after.tsv"
+          echo '終わった後の数:'
+          cut -f1 "$RUNNER_TEMP/after.tsv" | uniq -c
+
+          # state に載らずに残ったサーバーは、名前がお試し用で、始める前に無かったものだけを消す。
+          compute=$(endpoint compute)
+          comm -13 <(cut -f1-3 "$RUNNER_TEMP/before.tsv") <(cut -f1-3 "$RUNNER_TEMP/after.tsv") > "$RUNNER_TEMP/left.tsv"
+          while IFS=$'\t' read -r kind id name; do
+            if [ "$kind" = server ] && [ "$name" = "$NAME" ]; then
+              api -X DELETE "$compute/servers/$id"
+            fi
+          done < "$RUNNER_TEMP/left.tsv"
+          if [ -s "$RUNNER_TEMP/left.tsv" ]; then
+            sleep 60
+            inventory | sort > "$RUNNER_TEMP/after.tsv"
+            comm -13 <(cut -f1-3 "$RUNNER_TEMP/before.tsv") <(cut -f1-3 "$RUNNER_TEMP/after.tsv") > "$RUNNER_TEMP/left.tsv"
+          fi
+
+          if [ -z "$(comm -23 "$RUNNER_TEMP/before.tsv" "$RUNNER_TEMP/after.tsv")" ]; then
+            result '始める前からあったもの' 'すべてそのまま'
+          else
+            result '始める前からあったもの' '⚠️ 変化あり。管理画面で確認'
+            exit 1
+          fi
+          if [ -s "$RUNNER_TEMP/left.tsv" ]; then
+            result '消し残り' "⚠️ あり: $(cut -f1 "$RUNNER_TEMP/left.tsv" | sort | uniq -c | xargs)"
+            exit 1
+          fi
+          result '消し残り' 'なし（サーバー・ボリューム・ネットワーク・ポート・鍵・接続許可）'
