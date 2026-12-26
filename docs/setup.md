@@ -24,6 +24,7 @@ Permission policies → Add policy）。
     Cloudflare One Connectors、それも無ければ Argo Tunnel (Legacy)
   - Workers R2 Storage（検索語 `R2`。DB のバックアップ置き場のバケットとライフサイクル。
     既存の apply 用・plan 用のトークンにこの権限が無い場合は、トークンの編集画面で足す）
+  - Workers Scripts（使い捨てメールの登録を停止する Worker）
 - **ポリシー 2（ゾーン単位）**: 対象は `queloud.net` だけ
   - Zone（ゾーン情報。apply 用でも読み取りでよい）
   - DNS（本体の CNAME）
@@ -183,6 +184,30 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://ika.queloud.net/api/v1/
    Secret `BACKUP_R2_ACCESS_KEY_ID` / `BACKUP_R2_SECRET_ACCESS_KEY` に登録する
 
 ほかの設定（age の公開鍵など）は koba-lab/mastodon の `ikatodon/docs/backup.md` にあります。
+
+## 使い捨てメールの登録の停止
+
+apply の前:
+
+1. Cloudflare の管理画面で Workers & Pages を一度開く（`workers.dev` のサブドメインが作られる。無いと
+   apply が失敗する）
+2. apply 用と plan 用の API トークンに Workers Scripts の権限を足す（「2. Cloudflare の API トークン」）
+
+apply の後:
+
+1. [UserCheck](https://www.usercheck.com/) で API キーを発行する
+2. イカトドンの管理画面 → ロールで、権限が「ユーザーの管理」だけのロールを作る。優先度は
+   モデレーターより低くする
+3. 停止用のアカウントを作り、2 のロールを付ける
+4. 3 のアカウントでログインし、設定 → 開発 → 新規アプリで、スコープを `admin:write:accounts` だけにして
+   アプリを作る
+5. 管理者のアカウントに戻り、管理画面 → Webhooks → エンドポイントを追加で、Workers & Pages → `ikatodon-signup-check` に表示される
+   URL を登録する。イベントは `account.approved` だけ
+6. Workers & Pages → `ikatodon-signup-check` → Settings → Variables and Secrets で、種類を Secret にして
+   登録する
+   - `USERCHECK_API_KEY`: 1 の API キー
+   - `MASTODON_TOKEN`: 4 のアプリのアクセストークン
+   - `WEBHOOK_SECRET`: 5 の Webhook の詳細画面にある「シークレットに署名」の値
 
 ## クライアント IP の確認
 

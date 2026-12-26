@@ -85,6 +85,32 @@ Terraform（`cloudflare/backup.tf`）で作っています。Cloudflare のリ�
   「DB のバックアップ置き場」）。Terraform のトークンにトークンを作る権限を持たせたくないのと、
   作ったトークンの値を GitHub の secrets へ運ぶ手段が要るため
 
+## 使い捨てメールの登録の停止
+
+使い捨てメールで登録したアカウントを、Worker `ikatodon-signup-check`（`cloudflare/signup_check.tf`、
+`cloudflare/workers/signup-check.mjs`）が自動で停止（サスペンド）します。
+
+```
+メール確認が完了 → Mastodon の Webhook（account.approved）→ Worker → UserCheck（ドメインだけを送る）
+                                                                └ 使い捨てなら管理 API で停止
+```
+
+- 判定するのはメール確認が済んだ登録だけ。`account.approved` は、開放登録と招待ではメール確認の
+  完了時に、承認が必要な登録では確認と承認の両方が済んだときに 1 回だけ飛ぶ
+- Webhook の署名（`X-Hub-Signature`）が合わないリクエストは 403 で捨てる
+- 使い捨てかどうかは [UserCheck](https://www.usercheck.com/) の判定だけで決め、ドメインの一覧は持たない。
+  `disposable` が true でも、`public_domain`（Gmail などの公開メール）か `relay_domain`（Apple の
+  「メールを非公開」などの転送サービス）が true なら停止しない
+- 停止したアカウントのデータは 30 日後に Mastodon が削除する。それまでは管理画面で解除できる。
+  本人への通知メールは送らない
+- UserCheck か Mastodon がエラーを返したときは 503 を返す。Mastodon の Sidekiq が時間をおいて再送する
+- ログに残すのはアカウント ID と結果だけ。登録者が自由に決められる文字列（メールアドレス、
+  ドメイン、ユーザー名）は残さない
+- 停止は専用アカウントで行う。手動の停止と監査ログで区別でき、ロールの権限を絞れるので、トークンが
+  漏れてもモデレーターや管理者は停止できない
+- Secret は管理画面で登録し、Terraform では扱わない（state と公開ログに載せないため）。
+  `keep_bindings` で、コードを更新しても消えないようにしている
+
 ## Web サーバー側の状態
 
 このリポジトリの外で設定しているものです。サーバーを足したり作り直したりするときは合わせます。
