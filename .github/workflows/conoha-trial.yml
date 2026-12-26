@@ -29,7 +29,25 @@ env:
   TF_INPUT: 'false'
 
 jobs:
+  # 認証情報は渡さない。承認者が設定されていないと trial が承認なしで動くので、ここで止める。
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: 承認者が設定されているか
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/environments/conoha-trial" \
+            --jq '.protection_rules[] | select(.type == "required_reviewers") | .reviewers[].reviewer.login' | tee reviewers
+          grep -qx koba-lab reviewers
+
   trial:
+    needs: check
     runs-on: ubuntu-latest
     environment: conoha-trial
     timeout-minutes: 60
