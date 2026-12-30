@@ -143,6 +143,12 @@ Cloudflare へ外向きに接続するだけなので、受け付けるポート
 git clone https://github.com/koba-lab/ikatodon-web ~/ikatodon-web
 ```
 
+node-exporter が待ち受けるプライベート IP を `.env` に書きます（監視だけに使う値で、無くてもトンネルは動く）。
+
+```bash
+echo "PRIVATE_IP=<このサーバーのプライベート IP>" > ~/ikatodon-web/.env
+```
+
 ```bash
 cd ~/ikatodon-web && docker compose pull && docker compose up -d
 ```

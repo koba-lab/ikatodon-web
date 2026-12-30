@@ -17,7 +17,7 @@ Client → Cloudflare → (Tunnel) → cloudflared → web (127.0.0.1:3000) / st
 
 | パス                 | 何か                                                 | どこで使うか                       |
 | -------------------- | ---------------------------------------------------- | ---------------------------------- |
-| `docker-compose.yml` | cloudflared を動かす compose                         | Web サーバー（`docker compose up`） |
+| `docker-compose.yml` | cloudflared と計測役（node-exporter）を動かす compose | Web サーバー（`docker compose up`） |
 | `Dockerfile`         | トンネルのトークン入り cloudflared イメージ          | GitHub Actions（ビルド）           |
 | `cloudflare/`        | トンネル、DNS、ルールの Terraform                    | GitHub Actions（plan / apply）     |
 | `docs/`              | 構成の説明と手順書                                   | 人                                 |
