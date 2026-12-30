@@ -16,19 +16,16 @@ async function verifySignature(secret, header, body) {
   return crypto.subtle.verify('HMAC', key, signature, body);
 }
 
-async function isDisposable(domain, apiKey) {
-  const response = await fetch(`https://api.usercheck.com/domain/${encodeURIComponent(domain)}`, {
-    headers: { Authorization: `Bearer ${apiKey}` },
+async function isDisposable(domain) {
+  const response = await fetch(`https://disposable.debounce.io/?email=${encodeURIComponent(domain)}`, {
     signal: AbortSignal.timeout(5000),
   });
-  // 400 は形式がおかしいドメイン。再送しても結果は変わらない
-  if (response.status === 400) return false;
-  if (!response.ok) throw new Error(`UserCheck ${response.status}`);
+  if (!response.ok) throw new Error(`DeBounce ${response.status}`);
 
-  const { disposable, public_domain, relay_domain } = await response.json();
-  if (typeof disposable !== 'boolean') throw new Error('UserCheck unexpected response');
-  // Gmail などの公開メールと、Apple の「メールを非公開」などの転送サービスは停止の対象にしない
-  return disposable && !public_domain && !relay_domain;
+  // 真偽値ではなく文字列の "true" / "false" が返る
+  const { disposable } = await response.json();
+  if (disposable !== 'true' && disposable !== 'false') throw new Error('DeBounce unexpected response');
+  return disposable === 'true';
 }
 
 async function suspend(id, token) {
@@ -60,12 +57,12 @@ export default {
     const domain = email.slice(email.lastIndexOf('@') + 1).toLowerCase();
 
     try {
-      const disposable = await isDisposable(domain, env.USERCHECK_API_KEY);
+      const disposable = await isDisposable(domain);
       if (disposable) await suspend(id, env.MASTODON_TOKEN);
       console.log({ id, result: disposable ? 'suspended' : 'ok' });
     } catch (error) {
       // 5xx を返すと Mastodon（Sidekiq）が時間をおいて再送する
-      console.error({ id, result: 'error', reason: /^(UserCheck|Mastodon) /.test(error.message) ? error.message : error.name });
+      console.error({ id, result: 'error', reason: /^(DeBounce|Mastodon) /.test(error.message) ? error.message : error.name });
       return new Response(null, { status: 503 });
     }
     return new Response(null, { status: 204 });

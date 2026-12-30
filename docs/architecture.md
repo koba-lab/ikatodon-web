@@ -91,19 +91,20 @@ Terraform（`cloudflare/backup.tf`）で作っています。Cloudflare のリ�
 `cloudflare/workers/signup-check.mjs`）が自動で停止（サスペンド）します。
 
 ```
-メール確認が完了 → Mastodon の Webhook（account.approved）→ Worker → UserCheck（ドメインだけを送る）
+メール確認が完了 → Mastodon の Webhook（account.approved）→ Worker → DeBounce（ドメインだけを送る）
                                                                 └ 使い捨てなら管理 API で停止
 ```
 
 - 判定するのはメール確認が済んだ登録だけ。`account.approved` は、開放登録と招待ではメール確認の
   完了時に、承認が必要な登録では確認と承認の両方が済んだときに 1 回だけ飛ぶ
 - Webhook の署名（`X-Hub-Signature`）が合わないリクエストは 403 で捨てる
-- 使い捨てかどうかは [UserCheck](https://www.usercheck.com/) の判定だけで決め、ドメインの一覧は持たない。
-  `disposable` が true でも、`public_domain`（Gmail などの公開メール）か `relay_domain`（Apple の
-  「メールを非公開」などの転送サービス）が true なら停止しない
+- 使い捨てかどうかは [DeBounce の無料 API](https://debounce.com/free-disposable-check-api/) の判定だけで決め、
+  ドメインの一覧は持たない。API は登録もキーも要らない。回数の上限は公開されていない
+- SimpleLogin と addy.io の転送用アドレスも、DeBounce が使い捨てと判定するものは停止する
 - 停止したアカウントのデータは 30 日後に Mastodon が削除する。それまでは管理画面で解除できる。
   本人への通知メールは送らない
-- UserCheck か Mastodon がエラーを返したときは 503 を返す。Mastodon の Sidekiq が時間をおいて再送する
+- DeBounce か Mastodon がエラーや想定外の応答を返したときは、停止せずに 503 を返す。Mastodon の
+  Sidekiq が時間をおいて再送する
 - ログに残すのはアカウント ID と結果だけ。登録者が自由に決められる文字列（メールアドレス、
   ドメイン、ユーザー名）は残さない
 - 停止は専用アカウントで行う。手動の停止と監査ログで区別でき、ロールの権限を絞れるので、トークンが

@@ -195,19 +195,17 @@ apply の前:
 
 apply の後:
 
-1. [UserCheck](https://www.usercheck.com/) で API キーを発行する
-2. イカトドンの管理画面 → ロールで、権限が「ユーザーの管理」だけのロールを作る。優先度は
+1. イカトドンの管理画面 → ロールで、権限が「ユーザーの管理」だけのロールを作る。優先度は
    モデレーターより低くする
-3. 停止用のアカウントを作り、2 のロールを付ける
-4. 3 のアカウントでログインし、設定 → 開発 → 新規アプリで、スコープを `admin:write:accounts` だけにして
+2. 停止用のアカウントを作り、1 のロールを付ける
+3. 2 のアカウントでログインし、設定 → 開発 → 新規アプリで、スコープを `admin:write:accounts` だけにして
    アプリを作る
-5. 管理者のアカウントに戻り、管理画面 → Webhooks → エンドポイントを追加で、Workers & Pages → `ikatodon-signup-check` に表示される
-   URL を登録する。イベントは `account.approved` だけ
-6. Workers & Pages → `ikatodon-signup-check` → Settings → Variables and Secrets で、種類を Secret にして
+4. 管理者のアカウントに戻り、管理画面 → Webhooks → エンドポイントを追加で、Workers & Pages →
+   `ikatodon-signup-check` に表示される URL を登録する。イベントは `account.approved` だけ
+5. Workers & Pages → `ikatodon-signup-check` → Settings → Variables and Secrets で、種類を Secret にして
    登録する
-   - `USERCHECK_API_KEY`: 1 の API キー
-   - `MASTODON_TOKEN`: 4 のアプリのアクセストークン
-   - `WEBHOOK_SECRET`: 5 の Webhook の詳細画面にある「シークレットに署名」の値
+   - `MASTODON_TOKEN`: 3 のアプリのアクセストークン
+   - `WEBHOOK_SECRET`: 4 の Webhook の詳細画面にある「シークレットに署名」の値
 
 ## クライアント IP の確認
 
