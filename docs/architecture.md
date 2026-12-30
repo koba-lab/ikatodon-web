@@ -11,7 +11,10 @@ Client → Cloudflare → (Tunnel) → cloudflared（各 Web サーバー） →
 
 - 本体（`ika.queloud.net`）の DNS は、トンネルを指す Proxied の CNAME（`cloudflare/dns.tf`）
 - Web サーバー 2 台の cloudflared が同じトンネルに接続し、Cloudflare が両方へ振り分ける
-- cloudflared は Cloudflare へ外向きに接続するだけで、Web サーバーは外からの接続を受け付けない
+- cloudflared は Cloudflare へ外向きに接続するだけで、利用者の通信を Web サーバーが直接受けることはない
+- ホストの監視は node-exporter が担い、Redis サーバーの vmagent（koba-lab/ikatodon-redis）が
+  プライベート網から値を集めて Grafana Cloud へ送る。認証がないので、待ち受けはプライベート IP の
+  9100 番だけにしてインターネットへは出さない
 
 2026-11-22 までは、各 Web サーバーの nginx が 80 / 443 を直接公開していました。nginx の脆弱性
 （NGINX2Root）をきっかけに置き換えました。経緯は koba-lab/mastodon の
