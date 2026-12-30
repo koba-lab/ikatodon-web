@@ -103,7 +103,7 @@ Terraform（`cloudflare/backup.tf`）で作っています。Cloudflare のリ�
 - SimpleLogin と addy.io の転送用アドレスも、DeBounce が使い捨てと判定するものは停止する
 - 停止したアカウントのデータは 30 日後に Mastodon が削除する。それまでは管理画面で解除できる。
   本人への通知メールは送らない
-- DeBounce か Mastodon がエラーや想定外の応答を返したときは、停止せずに 503 を返す。Mastodon の
+- DeBounce がエラーか想定外の応答を、または Mastodon がエラーを返したときは、停止せずに 503 を返す。Mastodon の
   Sidekiq が時間をおいて再送する
 - ログに残すのはアカウント ID と結果だけ。登録者が自由に決められる文字列（メールアドレス、
   ドメイン、ユーザー名）は残さない
