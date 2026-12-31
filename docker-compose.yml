@@ -14,3 +14,23 @@ services:
       options:
         max-size: 10m
         max-file: '3'
+
+  # ホストの計測役。Redis サーバーの vmagent（koba-lab/ikatodon-redis）がプライベート網から集める。
+  # 値は .env の PRIVATE_IP で受け付ける
+  node-exporter:
+    image: prom/node-exporter:v1
+    restart: always
+    network_mode: host
+    pid: host
+    mem_limit: 32m
+    memswap_limit: 32m
+    command:
+      - --path.rootfs=/host
+      - --web.listen-address=${PRIVATE_IP:-127.0.0.1}:9100
+    volumes:
+      - /:/host:ro,rslave
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
